@@ -72,6 +72,26 @@ function App() {
     return Array.isArray(h) ? h : [];
   });
   const [toast, setToast] = useState(null);
+  const [lang, setLangSt] = useState(LANG);
+  const [drawer, setDrawer] = useState(false);
+  const [dlg, setDlg] = useState(null);
+  const ask = (msg, ok) => setDlg({ msg, ok });
+  const toggleLang = () => {
+    const l = LANG === "vi" ? "en" : "vi";
+    setLang(l);
+    setLangSt(l);
+  };
+  const isMobile = () => window.matchMedia("(max-width: 820px)").matches;
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+  useEffect(() => {
+    // icon-only buttons keep an accessible name / long-press tooltip
+    document.querySelectorAll("button:not([title])").forEach((b) => {
+      const l = b.querySelector(".lbl");
+      if (l) b.setAttribute("title", l.textContent.trim());
+    });
+  });
   const [over, setOver] = useState(null);
   const [re, setRe] = useState(() => ui.re || {});
   const [navHidden, setNavHidden] = useState(!!ui.navHidden);
@@ -217,7 +237,7 @@ function App() {
     if (h.calendar) setCalendar(h.calendar);
     if (h.eventColors) setEventColors(h.eventColors);
     setHist(hist.slice(0, -1));
-    flash("Undone");
+    flash(t("undone"));
   };
   const inScope = (n) => {
     const p = parts(n.date);
@@ -279,14 +299,12 @@ function App() {
   const del = (id) => {
     const n = notes.find((x) => x.id === id);
     if (!n) return;
-    if (
-      !window.confirm("Delete this note? This action can be undone with Undo.")
-    )
-      return;
-    snap();
-    setNotes((ns) => reindex(ns.filter((x) => x.id !== id)));
-    setEdit(null);
-    flash("Note deleted", true);
+    ask(t("confirmDelNote"), () => {
+      snap();
+      setNotes((ns) => reindex(ns.filter((x) => x.id !== id)));
+      setEdit(null);
+      flash(t("noteDeleted"), true);
+    });
   };
   const duplicate = (id) => {
     const source = notes.find((n) => n.id === id);
@@ -294,14 +312,14 @@ function App() {
     const copy = {
       ...source,
       id: uid(notes),
-      title: (source.title || "Untitled") + " (copy)",
+      title: (source.title || t("untitled")) + " " + t("copySfx"),
       order: 1e6,
       done: false,
     };
     snap();
     setNotes((ns) => norm([...ns, copy]));
     setEdit(copy.id);
-    flash("Note duplicated", true);
+    flash(t("noteDup"), true);
   };
   const setLab = (id, labelId) =>
     upd(id, { labelId: toIntId(labelId, labels[0].id) });
@@ -310,7 +328,7 @@ function App() {
     const base = calendar.find((x) => x.id === eventId);
     if (!base || !dateStr) return;
     if (base.repeat && base.repeat !== "none") {
-      flash("Repeating events cannot be moved to a single date");
+      flash(t("repMove"));
       return;
     }
     if (base.date === dateStr) return;
@@ -318,7 +336,7 @@ function App() {
     setCalendar((cs) =>
       cs.map((x) => (x.id === eventId ? { ...x, date: dateStr } : x)),
     );
-    flash("Event moved to " + fmt(dateStr), true);
+    flash(t("evMoved", fmt(dateStr)), true);
   };
   const dropCard = (id) => {
     if (drag.current && drag.current.kind === "note" && drag.current.id !== id)
@@ -338,7 +356,7 @@ function App() {
   const dropLab = (lid) => {
     if (drag.current && drag.current.kind === "note") {
       setLab(drag.current.id, lid);
-      flash("Moved note to " + L(lid).name);
+      flash(t("noteMoved", L(lid).name));
     }
     setOver(null);
   };
@@ -419,7 +437,7 @@ function App() {
     snap();
     const payload = {
       id: toIntId(evModal.id) || uid(calendar),
-      title: evModal.title.trim() || "Event",
+      title: evModal.title.trim() || t("event"),
       date: evModal.date,
       repeat: REPEAT_MODES.includes(evModal.repeat) ? evModal.repeat : "none",
       repeatUntil: evModal.repeat === "none" ? "" : evModal.repeatUntil || "",
@@ -434,14 +452,14 @@ function App() {
         : [...cs, payload],
     );
     setEvModal(null);
-    flash(evModal.id ? "Event updated" : "Event added", true);
+    flash(evModal.id ? t("evUpdated") : t("evAdded"), true);
   };
   const deleteEvent = (id) => {
     if (!id) return;
     snap();
     setCalendar((cs) => cs.filter((x) => x.id !== id));
     setEvModal(null);
-    flash("Event deleted", true);
+    flash(t("evDeleted"), true);
   };
 
   const yearMonths = Array.from({ length: 12 }, (_, m) => {
@@ -487,7 +505,7 @@ function App() {
   };
   const exportData = async () => {
     try {
-      if (!window.ExcelJS) throw new Error("ExcelJS library is not loaded");
+      if (!window.ExcelJS) throw new Error(t("libMissing"));
       const wb = new ExcelJS.Workbook();
       const wsN = wb.addWorksheet("Notes");
       wsN.columns = [
@@ -586,34 +604,29 @@ function App() {
         });
       await downloadExcelJsWorkbook(wb, "MyNote-data-" + addDays(0) + ".xlsx");
       flash(
-        "Exported " +
-          notes.length +
-          " notes, " +
-          labels.length +
-          " labels, " +
-          eventColors.length +
-          " event colors, " +
-          calendar.length +
-          " calendar events",
+        t(
+          "exported",
+          notes.length,
+          labels.length,
+          eventColors.length,
+          calendar.length,
+        ),
       );
     } catch (e) {
       console.error(e);
-      flash("Export failed: " + (e.message || "please try again"));
+      flash(t("exportFailed") + (e.message || t("tryAgain")));
     }
   };
   const importData = async (f) => {
     try {
-      if (!window.ExcelJS) throw new Error("ExcelJS library is not loaded");
+      if (!window.ExcelJS) throw new Error(t("libMissing"));
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(await f.arrayBuffer());
       const wsN = wb.getWorksheet("Notes"),
         wsL = wb.getWorksheet("Labels"),
         wsEC = wb.getWorksheet("EventColor"),
         wsC = wb.getWorksheet("Calendar");
-      if (!wsN && !wsC && !wsEC)
-        throw new Error(
-          "File must contain a Notes, Calendar, or EventColor sheet",
-        );
+      if (!wsN && !wsC && !wsEC) throw new Error(t("needSheet"));
       let ls = parseLabels(wsL, labels),
         ecs = parseEventColors(wsEC, eventColors),
         ns = null,
@@ -622,45 +635,45 @@ function App() {
         const r = parseNotes(wsN, ls);
         ns = r.notes;
         ls = r.labels;
-        if (!ns.length) throw new Error("No valid note rows");
+        if (!ns.length) throw new Error(t("noRows"));
       }
       if (wsC) cal = parseCalendar(wsC, ecs);
       const msg =
-        "Replace current data with the imported file?\n" +
-        (ns
-          ? "• " + ns.length + " notes, " + ls.length + " labels\n"
-          : "• Notes: unchanged\n") +
-        (wsEC
-          ? "• " + ecs.length + " event colors\n"
-          : "• Event colors: unchanged\n") +
-        (cal
-          ? "• " + cal.length + " calendar events"
-          : "• Calendar: unchanged");
-      if (!window.confirm(msg)) return;
-      snap();
-      if (ns) {
-        setLabels(ls);
-        setNotes(norm(ns));
-        setSel({});
-        setFl(null);
-        setEdit(null);
-      }
-      if (wsEC) setEventColors(ecs);
-      if (cal) {
-        setCalendar(cal);
-        const yrs = cal.map((e) => Number(e.date.slice(0, 4))).filter(Boolean);
-        if (!ns && yrs.length) setCalYear(Math.min(...yrs));
-      }
-      flash(
-        "Imported " +
-          (ns ? ns.length + " notes, " : "") +
-          (wsEC ? ecs.length + " event colors, " : "") +
-          (cal ? cal.length + " calendar events" : ""),
-        true,
-      );
+        t("replaceAsk") +
+        "\n" +
+        (ns ? t("impNotes", ns.length, ls.length) : t("notesSame")) +
+        "\n" +
+        (wsEC ? t("impColors", ecs.length) : t("colorsSame")) +
+        "\n" +
+        (cal ? t("impCal", cal.length) : t("calSame"));
+      ask(msg, () => {
+        snap();
+        if (ns) {
+          setLabels(ls);
+          setNotes(norm(ns));
+          setSel({});
+          setFl(null);
+          setEdit(null);
+        }
+        if (wsEC) setEventColors(ecs);
+        if (cal) {
+          setCalendar(cal);
+          const yrs = cal
+            .map((e) => Number(e.date.slice(0, 4)))
+            .filter(Boolean);
+          if (!ns && yrs.length) setCalYear(Math.min(...yrs));
+        }
+        flash(
+          t("imported") +
+            (ns ? t("nNotes", ns.length) : "") +
+            (wsEC ? t("nColors", ecs.length) : "") +
+            (cal ? t("nEvents", cal.length) : ""),
+          true,
+        );
+      });
     } catch (e) {
       console.error(e);
-      flash("Import failed: " + (e.message || "invalid workbook"));
+      flash(t("importFailed") + (e.message || t("badBook")));
     }
   };
 
@@ -674,19 +687,17 @@ function App() {
     const affected = notes.filter((n) => n.labelId === id).length;
     const msg =
       affected > 0
-        ? `Delete label "${L(id).name}" and reassign ${affected} note(s) to "${L(to).name}"?`
-        : `Delete unused label "${L(id).name}"?`;
-    if (!window.confirm(msg)) return;
-    snap();
-    setNotes((ns) =>
-      ns.map((n) => (n.labelId === id ? { ...n, labelId: to } : n)),
-    );
-    setLabels((ls) => ls.filter((l) => l.id !== id));
-    if (fl === id) setFl(null);
-    flash(
-      "Label deleted, " + affected + " note(s) moved to " + L(to).name,
-      true,
-    );
+        ? t("delLabelUsed", L(id).name, affected, L(to).name)
+        : t("delLabelUnused", L(id).name);
+    ask(msg, () => {
+      snap();
+      setNotes((ns) =>
+        ns.map((n) => (n.labelId === id ? { ...n, labelId: to } : n)),
+      );
+      setLabels((ls) => ls.filter((l) => l.id !== id));
+      if (fl === id) setFl(null);
+      flash(t("labelDeleted", affected, L(to).name), true);
+    });
   };
   const updLab = (id, p) =>
     setLabels((ls) => ls.map((l) => (l.id === id ? { ...l, ...p } : l)));
@@ -769,7 +780,7 @@ function App() {
   });
   const bd = [...gm.entries()].sort((a, b) => (sel.d ? 0 : a[0] - b[0]));
   const crumb = !sel.y
-    ? "All notes"
+    ? t("allNotes")
     : sel.d
       ? fmt(sel.y + "-" + pad(sel.m) + "-" + pad(sel.d))
       : sel.m
@@ -810,7 +821,7 @@ function App() {
       <div style=${{ display: "flex", gap: 8, alignItems: "flex-start" }}>
         <button
           className="ck"
-          title="Toggle done"
+          title=${t("toggleDone")}
           onClick=${(e) => {
             e.stopPropagation();
             upd(n.id, { done: !n.done });
@@ -818,7 +829,9 @@ function App() {
         >
           ${n.done && html`<${Ic} n="check" s=${12} />`}
         </button>
-        <div className="t" style=${{ flex: 1 }}>${n.title || "Untitled"}</div>
+        <div className="t" style=${{ flex: 1 }}>
+          ${n.title || t("untitled")}
+        </div>
         <span style=${{ opacity: 0.45, display: "inline-flex" }}
           ><${Ic} n="grip" s=${14}
         /></span>
@@ -836,15 +849,19 @@ function App() {
         <span style=${{ flex: 1 }} />
         <button
           className="ib"
-          title="Duplicate"
+          title=${t("duplicate")}
           onClick=${() => duplicate(n.id)}
         >
           <${Ic} n="copy" s=${15} />
         </button>
-        <button className="ib" title="Edit" onClick=${() => setEdit(n.id)}>
+        <button
+          className="ib"
+          title=${t("edit")}
+          onClick=${() => setEdit(n.id)}
+        >
           <${Ic} n="edit" s=${15} />
         </button>
-        <button className="ib" title="Delete" onClick=${() => del(n.id)}>
+        <button className="ib" title=${t("delete")} onClick=${() => del(n.id)}>
           <${Ic} n="trash" s=${15} />
         </button>
       </div>
@@ -866,7 +883,7 @@ function App() {
           <select
             value=${calMonth}
             onChange=${(e) => setCalMonth(Number(e.target.value))}
-            title="Select month"
+            title=${t("selMonth")}
           >
             ${MONTHS.map(
               (m, i) => html`<option key=${i} value=${i}>${m}</option>`,
@@ -875,19 +892,21 @@ function App() {
           <select
             value=${calYear}
             onChange=${(e) => setCalYear(Number(e.target.value))}
-            title="Select year"
+            title=${t("selYear")}
           >
             ${yearOptions.map(
               (y) => html`<option key=${y} value=${y}>${y}</option>`,
             )}
           </select>
-          <button className="btn" onClick=${goToday}>Today</button>
+          <button className="btn" onClick=${goToday}>${t("today")}</button>
           <button
             className="btn p"
             onClick=${() =>
               openNewEvent(calYear + "-" + pad(calMonth + 1) + "-01")}
           >
-            <${Ic} n="plus" s=${14} />Add event
+            <${Ic} n="plus" s=${14} /><span className="lbl"
+              >${t("addEvent")}</span
+            >
           </button>
         </div>
       </div>
@@ -913,6 +932,9 @@ function App() {
             (isToday ? " today-cell" : "") +
             (over === "c" + dt ? " over" : "")}
             style=${!isCurrentMonth ? { opacity: 0.45 } : undefined}
+            onClick=${(e) => {
+              if (isMobile() && !e.target.closest("button")) setDayModal(dt);
+            }}
             onDragOver=${(e) => {
               e.preventDefault();
               setOver("c" + dt);
@@ -929,24 +951,26 @@ function App() {
               <span
                 className="num"
                 style=${{ cursor: "pointer" }}
-                title="Open day details"
+                title=${t("openDay")}
                 onClick=${() => setDayModal(dt)}
                 >${d.getDate()}</span
               >
               <span style=${{ display: "inline-flex", gap: 2 }}>
                 <button
                   className="cal-add"
-                  title="Add event"
+                  title=${t("addEvent")}
                   onClick=${() => openNewEvent(dt)}
                 >
-                  Event
+                  <span className="ico">📅</span
+                  ><span className="lbl">${t("event")}</span>
                 </button>
                 <button
                   className="cal-add"
-                  title="Add note"
+                  title=${t("addNote")}
                   onClick=${() => add(dt)}
                 >
-                  <${Ic} n="plus" s=${13} />Note
+                  <span className="ico">📝</span
+                  ><span className="lbl">${t("note")}</span>
                 </button>
               </span>
             </div>
@@ -954,16 +978,14 @@ function App() {
               if (it.k === "e") {
                 const st = styleOfEventColor(eventColors, it.e.eventColorId);
                 const isNonRepeat = !it.e.repeat || it.e.repeat === "none";
-                const repTag = !isNonRepeat
-                  ? " (" + REPEAT_LABELS[it.e.repeat] + ")"
-                  : "";
+                const repTag = !isNonRepeat ? " 🔁" : "";
                 return html`<button
                   key=${"e" + i + "-" + dt}
                   className="cal-item"
                   draggable=${isNonRepeat ? "true" : "false"}
-                  title=${(it.e.title || "Event") +
+                  title=${(it.e.title || t("event")) +
                   repTag +
-                  (isNonRepeat ? " · Drag to move" : "")}
+                  (isNonRepeat ? t("dragMove") : "")}
                   style=${{ background: st.bg, color: st.fg }}
                   onDragStart=${(e) => {
                     if (!isNonRepeat) {
@@ -980,7 +1002,7 @@ function App() {
                   }}
                   onClick=${() => openEditEvent(it.e)}
                 >
-                  ${(it.e.title || "Event") + repTag}
+                  ${(it.e.title || t("event")) + repTag}
                 </button>`;
               }
               const l = L(it.n.labelId),
@@ -989,7 +1011,7 @@ function App() {
                 key=${it.n.id}
                 className=${"cal-item" + (it.n.done ? " done" : "")}
                 draggable="true"
-                title=${(it.n.title || "Untitled") + " · Drag to move"}
+                title=${(it.n.title || t("untitled")) + t("dragMove")}
                 style=${{ background: st.bg, color: st.fg }}
                 onDragStart=${(e) => {
                   drag.current = { kind: "note", id: it.n.id };
@@ -1002,12 +1024,30 @@ function App() {
                 }}
                 onClick=${() => setEdit(it.n.id)}
               >
-                ${it.n.title || "Untitled"}
+                ${it.n.title || t("untitled")}
               </button>`;
             })}
+            <div className="cal-dots">
+              ${items
+                .slice(0, 4)
+                .map(
+                  (it, i) =>
+                    html`<i
+                      key=${i}
+                      style=${{
+                        background:
+                          it.k === "e"
+                            ? styleOfEventColor(eventColors, it.e.eventColorId)
+                                .border
+                            : styleOfColor(L(it.n.labelId).color).border,
+                      }}
+                    />`,
+                )}
+              ${items.length > 4 && html`<b>+</b>`}
+            </div>
             ${more > 0 &&
             html`<button className="cal-more" onClick=${() => setDayModal(dt)}>
-              +${more} more
+              ${t("more", more)}
             </button>`}
           </div>`;
         })}
@@ -1016,12 +1056,12 @@ function App() {
 
   const yearView = () =>
     html`<div className="year-tools">
-        <div className="year-label">Calendar · ${calYear}</div>
+        <div className="year-label">${t("calYearTitle", calYear)}</div>
         <div className="cal-selects">
           <select
             value=${calYear}
             onChange=${(e) => setCalYear(Number(e.target.value))}
-            title="Select year"
+            title=${t("selYear")}
           >
             ${yearOptions.map(
               (y) => html`<option key=${y} value=${y}>${y}</option>`,
@@ -1031,13 +1071,15 @@ function App() {
             className="btn"
             onClick=${() => setCalYear(new Date().getFullYear())}
           >
-            This year
+            ${t("thisYear")}
           </button>
           <button
             className="btn p"
             onClick=${() => openNewEvent(calYear + "-01-01")}
           >
-            <${Ic} n="plus" s=${14} />Add event
+            <${Ic} n="plus" s=${14} /><span className="lbl"
+              >${t("addEvent")}</span
+            >
           </button>
         </div>
       </div>
@@ -1050,7 +1092,7 @@ function App() {
           return html`<section className="month-box" key=${m.month}>
             <h3
               className="month-name"
-              title="Open month view"
+              title=${t("openMonth")}
               onClick=${() => {
                 setCalMonth(m.month);
                 setPage("calendar-month");
@@ -1060,7 +1102,10 @@ function App() {
             </h3>
             <div className="month-mini">
               ${WEEKDAYS.map(
-                (w) => html`<div class="wd" key=${w}>${w[0]}</div>`,
+                (w) =>
+                  html`<div class="wd" key=${w}>
+                    ${LANG === "vi" ? w.replace("T", "") : w[0]}
+                  </div>`,
               )}
               ${Array.from(
                 { length: m.offset },
@@ -1076,10 +1121,10 @@ function App() {
                 const ev = eventFor(dt),
                   notesOnDay = calFor(dt);
                 const tip =
-                  (isToday ? "Today · " : "") +
+                  (isToday ? t("today") + " · " : "") +
                   ([
                     ...ev.map((x) => x.title),
-                    ...notesOnDay.map((x) => x.title || "Untitled"),
+                    ...notesOnDay.map((x) => x.title || t("untitled")),
                   ]
                     .filter(Boolean)
                     .join(" · ") || dt);
@@ -1110,20 +1155,29 @@ function App() {
             </div>
             ${mEvents.length > 0 &&
             html`<div className="cal-note">
-              ${mEvents.length} calendar event(s)
+              ${t("nCalEv", mEvents.length)}
             </div>`}
           </section>`;
         })}
       </div>
       <p style=${{ color: "var(--mu)", fontSize: 12, marginTop: 14 }}>
-        Click a month name to open Calendar month. Click any date to inspect or
-        add events and notes.
+        ${t("yearHelp")}
       </p>`;
 
   const en = notes.find((n) => n.id === edit);
 
-  return html`<div className=${"app" + (navHidden ? " nav-hidden" : "")}>
-    <aside className="side">
+  return html`<div
+    className=${"app" +
+    (navHidden ? " nav-hidden" : "") +
+    (drawer ? " drawer-open" : "")}
+  >
+    <div className="side-ov" onClick=${() => setDrawer(false)} />
+    <aside
+      className="side"
+      onClick=${(e) => {
+        if (e.target.closest("button.nav")) setDrawer(false);
+      }}
+    >
       <div className="brand">
         <div className="logo"><${Ic} n="board" s=${17} /></div>
         MyNote
@@ -1134,34 +1188,36 @@ function App() {
         className=${"nav" + (page === "board" ? " on" : "")}
         onClick=${() => setPage("board")}
       >
-        <${Ic} n="board" />Dashboard<span className="c">${notes.length}</span>
+        <${Ic} n="board" />${t("dashboard")}<span className="c"
+          >${notes.length}</span
+        >
       </button>
       <button
         className=${"nav" + (page === "calendar-month" ? " on" : "")}
         onClick=${() => setPage("calendar-month")}
       >
-        <${Ic} n="cal" />Calendar month
+        <${Ic} n="cal" />${t("calMonth")}
       </button>
       <button
         className=${"nav" + (page === "calendar-year" ? " on" : "")}
         onClick=${() => setPage("calendar-year")}
       >
-        <${Ic} n="cal" />Calendar year
+        <${Ic} n="cal" />${t("calYear")}
       </button>
       <button
         className=${"nav" + (page === "labels" ? " on" : "")}
         onClick=${() => setPage("labels")}
       >
-        <${Ic} n="tag" />Label settings<span className="c"
+        <${Ic} n="tag" />${t("labelSettings")}<span className="c"
           >${labels.length}</span
         >
       </button>
 
       <div className="sec">
-        Timeline
+        ${t("timeline")}
         <span
           className="toggle"
-          title=${tlCollapsed ? "Expand timeline" : "Collapse timeline"}
+          title=${tlCollapsed ? t("expandTl") : t("collapseTl")}
           onClick=${() => setTlCollapsed((v) => !v)}
         >
           <${Ic} n=${tlCollapsed ? "right" : "down"} s=${14} />
@@ -1171,7 +1227,7 @@ function App() {
       html`<div className="timeline-wrap">
         <${Node}
           lvl=${0}
-          text="All dates"
+          text=${t("allDates")}
           count=${notes.length}
           active=${!sel.y}
           onSel=${() => {
@@ -1261,7 +1317,7 @@ function App() {
         )}
       </div>`}
 
-      <div className="sec">Labels · drop card to assign</div>
+      <div className="sec">${t("labelsDrop")}</div>
       ${labels.map((l) => {
         const st = styleOfColor(l.color),
           isOver = over === "l" + l.id;
@@ -1291,7 +1347,7 @@ function App() {
           ${l.name}
           ${isOver
             ? html`<span className="drop-hint" style=${{ marginLeft: "auto" }}
-                >Assign</span
+                >${t("assign")}</span
               >`
             : html`<span className="c"
                 >${notes.filter((n) => n.labelId === l.id).length}</span
@@ -1303,72 +1359,81 @@ function App() {
     <main className="main">
       <div className="top">
         <button
-          className="btn"
-          title=${navHidden ? "Show navigation" : "Hide navigation"}
+          className="btn nav-toggle"
+          title=${navHidden ? t("showNav") : t("hideNav")}
           onClick=${() => setNavHidden((v) => !v)}
         >
-          <${Ic} n="board" />${navHidden ? "Show nav" : "Hide nav"}
+          <${Ic} n="menu" /><span className="lbl"
+            >${navHidden ? t("showNav") : t("hideNav")}</span
+          >
         </button>
         <div className="srch">
           <${Ic} n="search" s=${15} />
           <input
             ref=${searchRef}
-            placeholder="Search title, content or date…  (press / )"
+            placeholder=${t("searchPh")}
             value=${q}
             onChange=${(e) => setQ(e.target.value)}
           />
           ${q &&
           html`<button
             className="ib"
-            title="Clear search"
+            title=${t("clearSearch")}
             onClick=${() => setQ("")}
           >
             <${Ic} n="x" s=${14} />
           </button>`}
         </div>
         <select value=${fs} onChange=${(e) => setFs(e.target.value)}>
-          <option value="all">All status</option>
-          <option value="open">Open</option>
-          <option value="done">Done</option>
+          <option value="all">${t("allStatus")}</option>
+          <option value="open">${t("open")}</option>
+          <option value="done">${t("done")}</option>
         </select>
-        <div className="density-toggle" title="Card density">
+        <div className="density-toggle" title=${t("density")}>
           <button
             className=${density === "comfortable" ? "on" : ""}
             onClick=${() => setDensity("comfortable")}
           >
-            Comfort
+            <span className="ico">▭</span
+            ><span className="lbl">${t("comfort")}</span>
           </button>
           <button
             className=${density === "compact" ? "on" : ""}
             onClick=${() => setDensity("compact")}
           >
-            Compact
+            <span className="ico">≡</span
+            ><span className="lbl">${t("compact")}</span>
           </button>
         </div>
         <button
           className="theme-btn"
-          title=${theme === "dark"
-            ? "Switch to light mode"
-            : "Switch to dark mode"}
+          title=${theme === "dark" ? t("toLight") : t("toDark")}
           onClick=${toggleTheme}
         >
           <${Ic} n=${theme === "dark" ? "sun" : "moon"} s=${18} />
         </button>
+        <button
+          className="btn lang-btn"
+          onClick=${toggleLang}
+          title="Tiếng Việt / English"
+        >
+          🌐 ${lang.toUpperCase()}
+        </button>
         <button className="btn" disabled=${!hist.length} onClick=${undo}>
-          <${Ic} n="undo" />Undo
+          <${Ic} n="undo" /><span className="lbl">${t("undo")}</span>
         </button>
         <button
           className="btn"
           title="Import .xlsx"
           onClick=${() => dataFile.current.click()}
         >
-          <${Ic} n="up" />Import
+          <${Ic} n="up" /><span className="lbl">${t("import")}</span>
         </button>
         <button className="btn" title="Export .xlsx" onClick=${exportData}>
-          <${Ic} n="dl" />Export
+          <${Ic} n="dl" /><span className="lbl">${t("export")}</span>
         </button>
         <button className="btn p" onClick=${() => add(newDate())}>
-          <${Ic} n="plus" />New note
+          <${Ic} n="plus" /><span className="lbl">${t("newNote")}</span>
         </button>
         <input
           ref=${dataFile}
@@ -1394,21 +1459,23 @@ function App() {
             gap: 4,
           }}
         >
-          <${Ic} n="filter" s=${13} /> Active filters:
+          <${Ic} n="filter" s=${13} /><span className="lbl"
+            >${t("activeFilters")}</span
+          >
         </span>
         ${q.trim() &&
         html`<span className="fchip"
-          >Search: "${q.trim()}"
+          >🔍 "${q.trim()}"
           <button onClick=${() => setQ("")}><${Ic} n="x" s=${12} /></button
         ></span>`}
         ${fl &&
         html`<span className="fchip"
-          >Label: ${L(fl).name}
+          >🏷️ ${L(fl).name}
           <button onClick=${() => setFl(null)}><${Ic} n="x" s=${12} /></button
         ></span>`}
         ${fs !== "all" &&
         html`<span className="fchip"
-          >Status: ${fs}
+          >📌 ${fs === "done" ? t("done") : t("open")}
           <button onClick=${() => setFs("all")}><${Ic} n="x" s=${12} /></button
         ></span>`}
         <button
@@ -1416,7 +1483,7 @@ function App() {
           style=${{ marginLeft: "auto" }}
           onClick=${clearAllFilters}
         >
-          Clear all
+          ${t("clearAll")}
         </button>
       </div>`}
 
@@ -1428,7 +1495,7 @@ function App() {
                 <div>
                   <b>MyNote v1</b>
                   <div style=${{ fontSize: 13, color: "var(--mu)" }}>
-                    Drag cards to reorder · Drop on a label to recolor · Press
+                    ${t("onb1")}
                     <kbd
                       style=${{
                         background: "var(--bd)",
@@ -1437,7 +1504,7 @@ function App() {
                       }}
                       >/</kbd
                     >
-                    to search · Toggle theme with the moon/sun button
+                    ${t("onb2")}
                   </div>
                 </div>
                 <button
@@ -1447,7 +1514,7 @@ function App() {
                     lsSet(ONBOARDK, true);
                   }}
                 >
-                  Got it
+                  ${t("gotIt")}
                 </button>
               </div>`}
 
@@ -1464,8 +1531,7 @@ function App() {
                     color: "var(--mu)",
                     marginLeft: 8,
                   }}
-                  >· ${visible.length}
-                  result${visible.length !== 1 ? "s" : ""}</span
+                  >· ${t("results", visible.length)}</span
                 >`}
               </h1>
 
@@ -1473,27 +1539,27 @@ function App() {
                 <div
                   className=${"stat" + (fs === "all" && !fl ? " active" : "")}
                   onClick=${() => clickStat("all")}
-                  title="Show all notes"
+                  title=${t("showAll")}
                 >
-                  <b>${sc.length}</b><span>Total notes</span>
+                  <b>${sc.length}</b><span>📝 ${t("totalNotes")}</span>
                 </div>
                 <div
                   className=${"stat" + (fs === "done" ? " active" : "")}
                   onClick=${() => clickStat("done")}
-                  title="Filter completed"
+                  title=${t("filterDone")}
                 >
-                  <b>${dn}</b><span>Completed</span>
+                  <b>${dn}</b><span>✅ ${t("completed")}</span>
                 </div>
                 <div
                   className=${"stat" + (fs === "open" ? " active" : "")}
                   onClick=${() => clickStat("open")}
-                  title="Filter open notes"
+                  title=${t("filterOpen")}
                 >
-                  <b>${sc.length - dn}</b><span>Open</span>
+                  <b>${sc.length - dn}</b><span>⏳ ${t("open")}</span>
                 </div>
                 <div className="stat" style=${{ cursor: "default" }}>
                   <b>${sc.length ? Math.round((dn / sc.length) * 100) : 0}%</b
-                  ><span>Progress</span>
+                  ><span>📈 ${t("progress")}</span>
                 </div>
               </div>
 
@@ -1524,15 +1590,9 @@ function App() {
               ${days.length === 0
                 ? html` <div className="empty">
                     <div className="empty-icon">📋</div>
-                    <h3>
-                      ${hasActiveFilters
-                        ? "No notes match your filters"
-                        : "No notes yet"}
-                    </h3>
+                    <h3>${hasActiveFilters ? t("noMatch") : t("noNotes")}</h3>
                     <p>
-                      ${hasActiveFilters
-                        ? "Try clearing filters or adjusting the search."
-                        : "Create your first note or import an existing .xlsx workbook to get started."}
+                      ${hasActiveFilters ? t("tryClear") : t("createFirst")}
                     </p>
                     <div className="empty-actions">
                       ${hasActiveFilters
@@ -1540,19 +1600,19 @@ function App() {
                             className="btn"
                             onClick=${clearAllFilters}
                           >
-                            Clear filters
+                            ${t("clearFilters")}
                           </button>`
                         : html`<button
                               className="btn p"
                               onClick=${() => add(newDate())}
                             >
-                              <${Ic} n="plus" />Create note today
+                              <${Ic} n="plus" />${t("createToday")}
                             </button>
                             <button
                               className="btn"
                               onClick=${() => dataFile.current.click()}
                             >
-                              <${Ic} n="up" />Import data
+                              <${Ic} n="up" />${t("importData")}
                             </button>`}
                     </div>
                   </div>`
@@ -1580,14 +1640,19 @@ function App() {
                       <div className="dh">
                         ${fmt(dt)}
                         ${isToday &&
-                        html`<span className="today-badge">Today</span>`}
+                        html`<span className="today-badge"
+                          >${t("today")}</span
+                        >`}
                         <small
-                          >${list.filter((n) => n.done).length}/${list.length}
-                          done</small
+                          >✅
+                          ${list.filter((n) => n.done)
+                            .length}/${list.length}<span className="lbl">
+                            ${t("done")}</span
+                          ></small
                         >
                         <button
                           className="ib"
-                          title="Add to this day"
+                          title=${t("addToDay")}
                           onClick=${() => add(dt)}
                         >
                           <${Ic} n="plus" />
@@ -1606,20 +1671,19 @@ function App() {
             ? monthView()
             : page === "calendar-year"
               ? yearView()
-              : html`<h1 className="crumb">Label settings</h1>
+              : html`<h1 className="crumb">${t("labelSettings")}</h1>
                   <p style=${{ color: "var(--mu)", marginTop: 0 }}>
-                    Rename labels, choose a color, add new ones, or delete
-                    (notes move to the label you pick).
+                    ${t("labelHelp")}
                   </p>
                   <div className="wrap">
                     <table className="lt">
                       <thead>
                         <tr>
                           <th>ID</th>
-                          <th>Preview</th>
-                          <th>Name</th>
-                          <th>Color</th>
-                          <th>Notes → on delete</th>
+                          <th>${t("thPreview")}</th>
+                          <th>${t("thName")}</th>
+                          <th>${t("thColor")}</th>
+                          <th>${t("thOnDelete")}</th>
                           <th></th>
                         </tr>
                       </thead>
@@ -1662,7 +1726,7 @@ function App() {
                                 ${COLOR_NAMES.map(
                                   (cn) =>
                                     html`<option key=${cn} value=${cn}>
-                                      ${cn}
+                                      ${t("c_" + cn)}
                                     </option>`,
                                 )}
                               </select>
@@ -1674,7 +1738,7 @@ function App() {
                                   setRe({ ...re, [l.id]: e.target.value })}
                               >
                                 <option value="">
-                                  Default
+                                  ${t("default")}
                                   (${defaultTarget ? defaultTarget.name : "—"})
                                 </option>
                                 ${labels
@@ -1693,7 +1757,9 @@ function App() {
                                 disabled=${labels.length < 2}
                                 onClick=${() => delLabel(l.id)}
                               >
-                                <${Ic} n="trash" />Delete
+                                <${Ic} n="trash" /><span className="lbl"
+                                  >${t("delete")}</span
+                                >
                               </button>
                             </td>
                           </tr>`;
@@ -1707,19 +1773,40 @@ function App() {
                       onClick=${() =>
                         setLabels((ls) => [
                           ...ls,
-                          { id: uid(ls), name: "New label", color: "Green" },
+                          { id: uid(ls), name: t("newLabel"), color: "Green" },
                         ])}
                     >
-                      <${Ic} n="plus" />Add label
+                      <${Ic} n="plus" />${t("addLabel")}
                     </button>
                   </p>`}
       </div>
     </main>
 
+    <nav className="tabbar">
+      ${[
+        ["board", "board", "tabBoard"],
+        ["calendar-month", "cal", "tabMonth"],
+        ["calendar-year", "cal", "tabYear"],
+        ["labels", "tag", "tabLabels"],
+      ].map(
+        ([p, ic, k]) =>
+          html`<button
+            key=${p}
+            className=${page === p ? "on" : ""}
+            onClick=${() => setPage(p)}
+          >
+            <${Ic} n=${ic} s=${22} /><span>${t(k)}</span>
+          </button>`,
+      )}
+      <button onClick=${() => setDrawer(true)}>
+        <${Ic} n="menu" s=${22} /><span>${t("tabMenu")}</span>
+      </button>
+    </nav>
+
     ${page === "board" &&
     html`<button
       className="fab"
-      title="New note"
+      title=${t("newNote")}
       onClick=${() => add(newDate())}
     >
       <${Ic} n="plus" s=${22} />
@@ -1729,13 +1816,13 @@ function App() {
       <div className="dr" onClick=${(e) => e.stopPropagation()}>
         <div className="dr-head">
           <b style=${{ flex: 1, fontSize: 16 }}
-            >Edit note
+            >${t("editNote")}
             <span style=${{ color: "var(--mu)", fontWeight: 400, fontSize: 12 }}
               >#${en.id}</span
             ></b
           >
           <button className="btn sm p" onClick=${() => setEdit(null)}>
-            Done
+            ${t("done")}
           </button>
           <button className="ib" onClick=${() => setEdit(null)}>
             <${Ic} n="x" />
@@ -1743,7 +1830,7 @@ function App() {
         </div>
         <div className="dr-body">
           <div>
-            <label>Title</label
+            <label>${t("title")}</label
             ><input
               type="text"
               autofocus
@@ -1752,7 +1839,7 @@ function App() {
             />
           </div>
           <div className="content-editor">
-            <label>Content</label
+            <label>${t("content")}</label
             ><textarea
               rows="12"
               value=${en.content}
@@ -1761,7 +1848,7 @@ function App() {
           </div>
           <div className="grid2">
             <div>
-              <label>Date · ${fmt(en.date)}</label
+              <label>${t("date")} · ${fmt(en.date)}</label
               ><input
                 type="date"
                 value=${en.date}
@@ -1770,7 +1857,7 @@ function App() {
               />
             </div>
             <div>
-              <label>Label</label
+              <label>${t("label")}</label
               ><select
                 value=${en.labelId}
                 onChange=${(e) => setLab(en.id, Number(e.target.value))}
@@ -1795,16 +1882,18 @@ function App() {
               type="checkbox"
               checked=${en.done}
               onChange=${(e) => upd(en.id, { done: e.target.checked })}
-            />Completed
+            />${t("completed")}
           </label>
         </div>
         <div className="dr-foot">
           <button className="btn" onClick=${() => duplicate(en.id)}>
-            <${Ic} n="copy" />Duplicate
+            <${Ic} n="copy" /><span className="lbl">${t("duplicate")}</span>
           </button>
-          <button className="btn p" onClick=${() => setEdit(null)}>Done</button>
+          <button className="btn p" onClick=${() => setEdit(null)}>
+            ${t("done")}
+          </button>
           <button className="btn" onClick=${() => del(en.id)}>
-            <${Ic} n="trash" />Delete
+            <${Ic} n="trash" /><span className="lbl">${t("delete")}</span>
           </button>
         </div>
       </div>
@@ -1814,9 +1903,7 @@ function App() {
       <div className="dr" onClick=${(e) => e.stopPropagation()}>
         <div className="dr-head">
           <b style=${{ flex: 1, fontSize: 16 }}
-            >${evModal.id
-              ? "Edit calendar event #" + evModal.id
-              : "New calendar event"}</b
+            >${evModal.id ? t("editEv", evModal.id) : t("newEv")}</b
           >
           <button className="ib" onClick=${() => setEvModal(null)}>
             <${Ic} n="x" />
@@ -1824,7 +1911,7 @@ function App() {
         </div>
         <div className="dr-body">
           <div>
-            <label>Title</label
+            <label>${t("title")}</label
             ><input
               type="text"
               autofocus
@@ -1835,7 +1922,7 @@ function App() {
           </div>
           <div className="grid2">
             <div>
-              <label>Start date</label
+              <label>${t("startDate")}</label
               ><input
                 type="date"
                 value=${evModal.date}
@@ -1844,7 +1931,7 @@ function App() {
               />
             </div>
             <div>
-              <label>Background color</label
+              <label>${t("bgColor")}</label
               ><select
                 value=${evModal.eventColorId}
                 onChange=${(e) =>
@@ -1862,7 +1949,7 @@ function App() {
           </div>
           <div className="grid2">
             <div>
-              <label>Repeat</label
+              <label>${t("repeat")}</label
               ><select
                 value=${evModal.repeat}
                 onChange=${(e) =>
@@ -1877,7 +1964,7 @@ function App() {
               </select>
             </div>
             <div>
-              <label>Repeat until (optional)</label
+              <label>${t("repeatUntil")}</label
               ><input
                 type="date"
                 disabled=${evModal.repeat === "none"}
@@ -1888,7 +1975,7 @@ function App() {
             </div>
           </div>
           <div>
-            <label>Preview</label>
+            <label>${t("preview")}</label>
             <div
               className="cal-item"
               style=${{
@@ -1898,18 +1985,20 @@ function App() {
                 cursor: "default",
               }}
             >
-              ${evModal.title || "Event"}
+              ${evModal.title || t("event")}
             </div>
           </div>
         </div>
         <div className="dr-foot">
-          <button className="btn p" onClick=${saveEvent}>Save event</button>
+          <button className="btn p" onClick=${saveEvent}>
+            ${t("saveEvent")}
+          </button>
           ${evModal.id &&
           html`<button className="btn" onClick=${() => deleteEvent(evModal.id)}>
-            <${Ic} n="trash" />Delete
+            <${Ic} n="trash" /><span className="lbl">${t("delete")}</span>
           </button>`}
           <button className="btn" onClick=${() => setEvModal(null)}>
-            Cancel
+            ${t("cancel")}
           </button>
         </div>
       </div>
@@ -1929,7 +2018,7 @@ function App() {
               html`<span
                 className="today-badge"
                 style=${{ marginLeft: 8, verticalAlign: "middle" }}
-                >Today</span
+                >${t("today")}</span
               >`}
             </b>
             <button className="ib" onClick=${() => setDayModal(null)}>
@@ -1938,7 +2027,7 @@ function App() {
           </div>
           <div className="dr-body">
             <div className="day-sec">
-              <h4>Calendar events (${dayEvs.length})</h4>
+              <h4>${t("dayEvents", dayEvs.length)}</h4>
               <button
                 className="btn sm p"
                 onClick=${() => {
@@ -1947,12 +2036,12 @@ function App() {
                   openNewEvent(d);
                 }}
               >
-                <${Ic} n="plus" s=${13} />Add event
+                <${Ic} n="plus" s=${13} />${t("addEvent")}
               </button>
             </div>
             ${dayEvs.length === 0 &&
             html`<div style=${{ color: "var(--mu)", fontSize: 13 }}>
-              No calendar events on this day.
+              ${t("noEvents")}
             </div>`}
             ${dayEvs.map((ev, idx) => {
               const st = styleOfEventColor(eventColors, ev.eventColorId);
@@ -1970,7 +2059,7 @@ function App() {
                 }}
               >
                 <div style=${{ flex: 1, fontWeight: 600 }}>
-                  ${ev.title || "Event"}
+                  ${ev.title || t("event")}
                 </div>
                 <span className="meta"
                   >${REPEAT_LABELS[ev.repeat || "none"]}</span
@@ -1978,7 +2067,7 @@ function App() {
               </div>`;
             })}
             <div className="day-sec" style=${{ marginTop: 10 }}>
-              <h4>Notes (${dayNotes.length})</h4>
+              <h4>${t("dayNotes", dayNotes.length)}</h4>
               <button
                 className="btn sm"
                 onClick=${() => {
@@ -1987,12 +2076,12 @@ function App() {
                   add(d);
                 }}
               >
-                <${Ic} n="plus" s=${13} />Add note
+                <${Ic} n="plus" s=${13} />${t("addNote")}
               </button>
             </div>
             ${dayNotes.length === 0 &&
             html`<div style=${{ color: "var(--mu)", fontSize: 13 }}>
-              No notes on this day.
+              ${t("noNotesDay")}
             </div>`}
             ${dayNotes.map((n) => {
               const l = L(n.labelId),
@@ -2017,10 +2106,10 @@ function App() {
                     textDecoration: n.done ? "line-through" : "none",
                   }}
                 >
-                  ${n.title || "Untitled"}
+                  ${n.title || t("untitled")}
                 </div>
                 <span className="meta"
-                  >${l.name}${n.done ? " · Done" : ""}</span
+                  >${l.name}${n.done ? " · " + t("done") : ""}</span
                 >
               </div>`;
             })}
@@ -2034,25 +2123,46 @@ function App() {
                 setPage("board");
               }}
             >
-              Open day in Dashboard
+              ${t("openDayDash")}
             </button>
             <button
               className="btn p"
               style=${{ marginLeft: "auto" }}
               onClick=${() => setDayModal(null)}
             >
-              Close
+              ${t("close")}
             </button>
           </div>
         </div>
       </div>`;
     })()}
+    ${dlg &&
+    html`<div className="ov sheet-ov" onClick=${() => setDlg(null)}>
+      <div className="sheet" onClick=${(e) => e.stopPropagation()}>
+        <p className="sheet-msg">${dlg.msg}</p>
+        <div className="sheet-act">
+          <button className="btn" onClick=${() => setDlg(null)}>
+            <${Ic} n="x" />${t("cancel")}
+          </button>
+          <button
+            className="btn p"
+            onClick=${() => {
+              const f = dlg.ok;
+              setDlg(null);
+              f();
+            }}
+          >
+            <${Ic} n="check" />${t("ok")}
+          </button>
+        </div>
+      </div>
+    </div>`}
     ${toast &&
     html`<div className="toast">
       ${toast.msg}
       ${toast.undo &&
       hist.length > 0 &&
-      html`<button onClick=${undo}>Undo</button>`}
+      html`<button onClick=${undo}>${t("undo")}</button>`}
     </div>`}
   </div>`;
 }
