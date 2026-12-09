@@ -1,28 +1,6 @@
 const { useState, useEffect, useRef, useMemo } = React;
 const html = htm.bind(React.createElement);
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const REPEAT_MODES = ["none", "daily", "weekly", "monthly", "yearly"];
-const REPEAT_LABELS = {
-  none: "No repeat",
-  daily: "Daily",
-  weekly: "Weekly",
-  monthly: "Monthly",
-  yearly: "Yearly",
-};
 
 const COLOR_PALETTE = {
   Red: { bg: "#fee2e2", fg: "#7f1d1d", border: "#ef4444" },
@@ -183,6 +161,7 @@ function load() {
 const P = {
   copy: "M8 8h12v12H8zM4 16H3V3h13v1",
   plus: "M12 5v14M5 12h14",
+  menu: "M4 6h16M4 12h16M4 18h16",
   trash: "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6",
   edit: "M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z",
   search: "M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-4.3-4.3",
