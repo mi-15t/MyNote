@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#f0f2f7" />
+    <title>MyNote</title>
+    <link rel="stylesheet" href="./css/style.css" />
+    <link rel="stylesheet" href="./css/mobile.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Pinned vendor dependencies. The source upload did not include its libs folder. -->
+    <script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <!-- Classic scripts intentionally share global scope; the ORDER below is
+         the dependency order (each layer only uses layers above it). -->
+    <!-- 1. core -->
+    <script src="./js/core/config.js"></script>
+    <script src="./js/core/utils.js"></script>
+    <script src="./js/core/storage.js"></script>
+    <!-- 2. services (pure logic, no React components) -->
+    <script src="./js/modules/i18n/i18n.service.js"></script>
+    <script src="./js/modules/notes/notes.service.js"></script>
+    <script src="./js/modules/calendar/calendar.service.js"></script>
+    <script src="./js/modules/excel/excel.service.js"></script>
+    <!-- 3. views (presentational components) -->
+    <script src="./js/ui/Sidebar.view.js"></script>
+    <script src="./js/ui/Topbar.view.js"></script>
+    <script src="./js/ui/Board.view.js"></script>
+    <script src="./js/ui/Calendar.view.js"></script>
+    <script src="./js/ui/Labels.view.js"></script>
+    <script src="./js/ui/Modals.view.js"></script>
+    <!-- 4. container (state) + bootstrap -->
+    <script src="./js/ui/App.container.js"></script>
+    <script src="./js/app.js"></script>
+  </body>
+</html>
